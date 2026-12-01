@@ -200,6 +200,19 @@ impl From<KeySet> for InternalKeySet {
     }
 }
 
+impl KeySet {
+    /// Creates a key set matching the union of the given ranges.
+    /// An empty iterator matches no rows.
+    pub fn from_ranges(ranges: impl IntoIterator<Item = KeyRange>) -> Self {
+        Self {
+            inner: InternalKeySet {
+                ranges: ranges.into_iter().map(Into::into).collect(),
+                ..Default::default()
+            },
+        }
+    }
+}
+
 impl KeyRange {
     pub fn new(start: Key, end: Key, kind: RangeKind) -> KeyRange {
         KeyRange { start, end, kind }
@@ -235,13 +248,7 @@ impl From<KeyRange> for InternalKeyRange {
 
 impl From<KeyRange> for KeySet {
     fn from(key_range: KeyRange) -> Self {
-        KeySet {
-            inner: InternalKeySet {
-                keys: vec![],
-                ranges: vec![key_range.into()],
-                all: false,
-            },
-        }
+        Self::from_ranges([key_range])
     }
 }
 
@@ -337,6 +344,20 @@ mod tests {
             Kind::StringValue(s) => assert_eq!(s, "1"),
             _ => panic!("invalid kind"),
         }
+    }
+
+    #[test]
+    fn test_key_set_from_ranges() {
+        let first = KeyRange::new(Key::new(&1), Key::new(&5), RangeKind::ClosedOpen);
+        let second = KeyRange::new(Key::new(&10), Key::new(&15), RangeKind::OpenClosed);
+        let expected: Vec<v1::KeyRange> = vec![first.clone().into(), second.clone().into()];
+        let set: v1::KeySet = KeySet::from_ranges([first, second]).into();
+        assert_eq!(set.ranges, expected);
+        assert!(set.keys.is_empty());
+        assert!(!set.all);
+
+        let empty: v1::KeySet = KeySet::from_ranges([]).into();
+        assert_eq!(empty, v1::KeySet::default());
     }
 
     #[test]
